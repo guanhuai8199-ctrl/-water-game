@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>30秒接水挑战</title>
+  <style>
+    /* 全局重置与防误触 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(180deg, #0c2b48 0%, #103c63 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    /* 9:16 竖屏主容器：桌面端居中展示，移动端铺满 */
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 100vw;
+      max-height: 100vh;
+      overflow: hidden;
+      background: linear-gradient(180deg, #d8f3ff 0%, #8cd9ff 48%, #4ab8f5 100%);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    /* 桌面宽屏保持 9:16 比例 */
+    @media (min-aspect-ratio: 9/16) {
+      #app {
+        width: calc(100vh * 9 / 16);
+        height: 100vh;
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* 顶部安全区 HUD：严格避开右侧抖音互动按钮区域 */
+    .hud {
+      position: absolute;
+      top: max(14px, env(safe-area-inset-top));
+      left: 14px;
+      right: 68px; /* 右侧预留抖音互动按钮安全边距 */
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      border-radius: 999px;
+      padding: 6px 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 12px rgba(13, 92, 148, 0.16);
+      color: #0b4f82;
+      font-weight: 800;
+      font-size: 15px;
+      line-height: 1;
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .pill.pop {
+      transform: scale(1.18);
+    }
+
+    .pill .label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #3a7ca5;
+    }
+
+    .pill .value {
+      font-variant-numeric: tabular-nums;
+      font-size: 18px;
+      color: #064473;
+    }
+
+    .pill.time-warning .value {
+      color: #e53935;
+    }
+
+    /* 静音开关按钮（放在 HUD 右侧，仍在安全区内） */
+    #muteBtn {
+      pointer-events: auto;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 4px 12px rgba(13, 92, 148, 0.18);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #0b4f82;
+      transition: transform 0.1s ease, background 0.2s ease;
+    }
+
+    #muteBtn:active {
+      transform: scale(0.92);
+    }
+
+    /* 覆盖层（首屏 & 结算页） */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 68px 40px 24px; /* 右侧同样避开抖音互动区 */
+      z-index: 20;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    /* 首屏直接展示游戏主体，仅浮现标题和开始按钮 */
+    #startScreen {
+      justify-content: space-between;
+      padding-top: max(76px, calc(env(safe-area-inset-top) + 64px));
+      padding-bottom: max(120px, calc(env(safe-area-inset-bottom) + 100px));
+      pointer-events: none;
+    }
+
+    .title-wrap {
+      text-align: center;
+      animation: floatTitle 2.8s ease-in-out infinite;
+    }
+
+    @keyframes floatTitle {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .game-title {
+      font-size: 36px;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 1px;
+      text-shadow:
+        0 4px 0 #1b7ec2,
+        0 8px 18px rgba(8, 66, 110, 0.35);
+      line-height: 1.15;
+    }
+
+    .start-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    /* 圆润卡通主按钮 */
+    .btn-primary {
+      appearance: none;
+      border: 3px solid #ffffff;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffda47 0%, #ffa726 100%);
+      color: #6b3400;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      padding: 15px 46px;
+      cursor: pointer;
+      box-shadow:
+        0 6px 0 #d97706,
+        0 12px 24px rgba(13, 71, 115, 0.28);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .btn-primary:active {
+      transform: translateY(4px);
+      box-shadow:
+        0 2px 0 #d97706,
+        0 6px 12px rgba(13, 71, 115, 0.22);
+    }
+
+    /* 结算卡片 */
+    #endScreen {
+      background: rgba(6, 48, 82, 0.42);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+    }
+
+    .result-card {
+      width: 100%;
+      max-width: 300px;
+      background: linear-gradient(180deg, #ffffff 0%, #eef9ff 100%);
+      border: 4px solid #ffffff;
+      border-radius: 28px;
+      padding: 26px 22px 24px;
+      text-align: center;
+      box-shadow: 0 18px 40px rgba(4, 42, 74, 0.35);
+      animation: cardPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes cardPop {
+      0% { transform: scale(0.8); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .result-badge {
+      display: inline-block;
+      background: linear-gradient(90deg, #29b6f6, #0288d1);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 4px 14px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+      box-shadow: 0 3px 8px rgba(2, 136, 209, 0.25);
+    }
+
+    .result-score-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: #4f82a6;
+    }
+
+    .result-score {
+      font-size: 58px;
+      font-weight: 900;
+      color: #064473;
+      line-height: 1.05;
+      margin: 2px 0 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .result-rank {
+      font-size: 24px;
+      font-weight: 900;
+      color: #ff8f00;
+      margin-bottom: 6px;
+      text-shadow: 0 2px 0 rgba(255, 193, 7, 0.25);
+    }
+
+    .result-desc {
+      font-size: 14px;
+      font-weight: 600;
+      color: #3b6d8c;
+      line-height: 1.5;
+      margin-bottom: 20px;
+      padding: 0 6px;
+    }
+
+    .result-card .btn-primary {
+      width: 100%;
+      padding: 13px 20px;
+      font-size: 20px;
+    }
+
+    /* 阶段提示浮标（极简，不遮挡操作） */
+    .stage-toast {
+      position: absolute;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.9);
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: rgba(6, 68, 115, 0.72);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 15;
+      white-space: nowrap;
+    }
+
+    .stage-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 顶部安全区 HUD -->
+    <div class="hud">
+      <div class="hud-group">
+        <div class="pill" id="scorePill">
+          <span class="label">接水</span>
+          <span class="value" id="scoreVal">0</span>
+        </div>
+        <div class="pill" id="timePill">
+          <span class="label">倒计时</span>
+          <span class="value" id="timeVal">30s</span>
+        </div>
+      </div>
+      <button id="muteBtn" aria-label="静音开关" title="音效开关"></button>
+    </div>
+
+    <!-- 阶段切换短提示 -->
+    <div class="stage-toast" id="stageToast"></div>
+
+    <!-- 首屏界面：直接展示游戏背景、水滴、杯子 -->
+    <div class="overlay" id="startScreen">
+      <div class="title-wrap">
+        <h1 class="game-title">30秒接水挑战</h1>
+      </div>
+      <div class="start-actions">
+        <button class="btn-primary" id="startBtn">开始挑战</button>
+      </div>
+    </div>
+
+    <!-- 结算界面 -->
+    <div class="overlay hidden" id="endScreen">
+      <div class="result-card">
+        <div class="result-badge">挑战结束</div>
+        <div class="result-score-label">本次接水数量</div>
+        <div class="result-score" id="finalScore">0</div>
+        <div class="result-rank" id="finalRank">手忙脚乱</div>
+        <div class="result-desc" id="finalDesc">水都快洒光啦，再来一把找找手感！</div>
+        <button class="btn-primary" id="restartBtn">再来一局</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================
+     * 核心配置区（方便后续直接调整参数）
+     * ============================================================
+     */
+    const CONFIG = {
+      // 游戏总时长（秒）
+      duration: 30,
+
+      // 分数规则
+      scoreNormal: 1,       // 接到蓝色正常水滴 +1
+      scoreBad: -2,         // 接到灰色干扰水滴 -2（最低为 0）
+
+      // 三阶段节奏配置（基于已进行时间 elapsed，单位：秒）
+      stages: [
+        {
+          name: '慢速教学',
+          toast: '',
+          start: 0,
+          end: 5,
+          spawnInterval: [0.58, 0.72],   // 生成间隔范围（秒）
+          fallSpeed: [185, 225],         // 下落基础速度（逻辑像素/秒，基准高度 640）
+          swayAmp: [0, 0],               // 左右摇摆幅度
+          swayFreq: [0, 0],              // 左右摇摆频率
+          badChance: 0                   // 灰色干扰水滴概率
+        },
+        {
+          name: '加速偏移',
+          toast: '加速来袭！注意偏移',
+          start: 5,
+          end: 20,
+          spawnInterval: [0.30, 0.44],
+          fallSpeed: [260, 355],
+          swayAmp: [18, 42],
+          swayFreq: [1.8, 3.2],
+          badChance: 0
+        },
+        {
+          name: '冲刺干扰',
+          toast: '冲刺！躲开灰水滴 -2',
+          start: 20,
+          end: 30,
+          spawnInterval: [0.22, 0.34],
+          fallSpeed: [350, 460],
+          swayAmp: [26, 54],
+          swayFreq: [2.4, 4.0],
+          badChance: 0.23                // 约 23% 概率出现灰色干扰水滴
+        }
+      ],
+
+      // 评级区间配置
+      ranks: [
+        { min: 0,  max: 30, title: '手忙脚乱', desc: '水花四溅有点慌，热身结束再来一局！' },
+        { min: 31, max: 50, title: '入门选手', desc: '接得稳稳当当，离高手只差一点节奏感！' },
+        { min: 51, max: 70, title: '接水高手', desc: '眼疾手快操作丝滑，一般人可追不上你！' },
+        { min: 71, max: Infinity, title: '稳如老狗', desc: '一滴不漏神级走位，全网都在等你传授秘籍！' }
+      ],
+
+      // 杯子参数（逻辑尺寸比例）
+      cupWidthRatio: 0.215,   // 杯口宽度占画布宽度比例
+      cupHeightRatio: 0.72,   // 杯高相对于杯宽的比例
+      cupBottomOffset: 62,    // 杯底距离画面底部的逻辑像素距离（预留安全区）
+      tapMoveStepRatio: 0.14  // 点击左/右半屏单次移动距离占画布宽度比例
+    };
+
+    /**
+     * ============================================================
+     * 简易 Web Audio API 合成音效（零外部音频依赖）
+     * ============================================================
+     */
+    const Sound = {
+      ctx: null,
+      muted: true, // 默认静音安全运行，用户点击开关或交互后可开启
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+
+      playCatch() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(560, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + 0.085);
+
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      },
+
+      playBad() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.linearRampToValueAtTime(115, now + 0.16);
+
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      }
+    };
+
+    /**
+     * ============================================================
+     * DOM 引用与状态初始化
+     * ============================================================
+     */
+    const appEl = document.getElementById('app');
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const scorePill = document.getElementById('scorePill');
+    const scoreVal = document.getElementById('scoreVal');
+    const timePill = document.getElementById('timePill');
+    const timeVal = document.getElementById('timeVal');
+    const muteBtn = document.getElementById('muteBtn');
+    const stageToast = document.getElementById('stageToast');
+
+    const startScreen = document.getElementById('startScreen');
+    const endScreen = document.getElementById('endScreen');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const finalScoreEl = document.getElementById('finalScore');
+    const finalRankEl = document.getElementById('finalRank');
+    const finalDescEl = document.getElementById('finalDesc');
+
+    // 游戏状态：'idle' | 'playing' | 'ended'
+    let gameState = 'idle';
+    let paused = false;
+
+    // 画布逻辑宽高（CSS 像素）
+    let width = 360;
+    let height = 640;
+    let dpr = 1;
+
+    // 计时与分数
+    let score = 0;
+    let elapsed = 0;
+    let lastTime = 0;
+    let spawnTimer = 0;
+    let currentStageIndex = -1;
+    let toastTimer = null;
+
+    // 背景装饰气泡
+    let bubbles = [];
+
+    // 实体数组
+    let drops = [];
+    let particles = [];
+    let floatTexts = [];
+
+    // 底部玻璃杯对象
+    const cup = {
+      x: 180,
+      targetX: 180,
+      y: 540,
+      w: 78,
+      h: 56,
+      scaleX: 1,
+      scaleY: 1,
+      waterLevel: 0.15 // 杯内水位高度 0~1，纯视觉反馈
+    };
+
+    // 输入状态
+    let pointerActive = false;
+    let pointerId = null;
+    let pointerDownX = 0;
+    let pointerDragged = false;
+    let keys = { left: false, right: false };
+
+    /**
+     * 更新静音按钮图标
+     */
+    function renderMuteIcon() {
+      if (Sound.muted) {
+        muteBtn.innerHTML = `
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>`;
+      } else {
+        muteBtn.innerHTML = `
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>`;
+      }
+    }
+    renderMuteIcon();
+
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Sound.muted = !Sound.muted;
+      if (!Sound.muted) {
+        Sound.init();
+        Sound.playCatch();
+      }
+      renderMuteIcon();
+    });
+
+    /**
+     * 工具函数
+     */
+    const rand = (min, max) => min + Math.random() * (max - min);
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    /**
+     * 自适应画布尺寸与 DPR 高清适配
+     */
+    function resize() {
+      const rect = appEl.getBoundingClientRect();
+      width = Math.max(240, rect.width);
+      height = Math.max(360, rect.height);
+      dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // 更新杯子尺寸与位置限制
+      const oldCenterRatio = cup.x / (width || 1);
+      cup.w = clamp(width * CONFIG.cupWidthRatio, 62, 108);
+      cup.h = cup.w * CONFIG.cupHeightRatio;
+      cup.y = height - CONFIG.cupBottomOffset - cup.h * 0.5;
+      cup.x = clamp(cup.x || width * 0.5, cup.w * 0.5 + 8, width - cup.w * 0.5 - 8);
+      cup.targetX = clamp(cup.targetX || width * 0.5, cup.w * 0.5 + 8, width - cup.w * 0.5 - 8);
+
+      if (bubbles.length === 0) {
+        initBubbles();
+      }
+      // 保持首屏杯子居中
+      if (gameState === 'idle' && Math.abs(oldCenterRatio) < 0.01) {
+        cup.x = width * 0.5;
+        cup.targetX = width * 0.5;
+      }
+    }
+
+    function initBubbles() {
+      bubbles = [];
+      for (let i = 0; i < 14; i++) {
+        bubbles.push({
+          x: rand(12, width - 12),
+          y: rand(40, height - 20),
+          r: rand(5, 16),
+          speed: rand(14, 34),
+          alpha: rand(0.16, 0.36),
+          drift: rand(0, Math.PI * 2)
+        });
+      }
+    }
+
+    /**
+     * 显示短暂阶段提示
+     */
+    function showStageToast(text) {
+      if (!text) return;
+      stageToast.textContent = text;
+      stageToast.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        stageToast.classList.remove('show');
+      }, 2100);
+    }
+
+    /**
+     * 获取当前阶段配置
+     */
+    function getCurrentStage(timeSec) {
+      for (let i = 0; i < CONFIG.stages.length; i++) {
+        const s = CONFIG.stages[i];
+        if (timeSec >= s.start && timeSec < s.end) {
+          return { index: i, stage: s };
+        }
+      }
+      return { index: CONFIG.stages.length - 1, stage: CONFIG.stages[CONFIG.stages.length - 1] };
+    }
+
+    /**
+     * 生成一颗水滴
+     */
+    function spawnDrop(stage, progressInStage) {
+      const isBad = Math.random() < stage.badChance;
+      const r = isBad ? rand(13, 15.5) : rand(12, 15);
+      const margin = Math.max(28, r + 14);
+      const baseX = rand(margin, width - margin);
+
+      // 根据画布高度做速度等比缩放，保证不同手机节奏一致
+      const speedScale = height / 640;
+      const minSpd = stage.fallSpeed[0];
+      const maxSpd = stage.fallSpeed[1];
+      const speed = (minSpd + (maxSpd - minSpd) * progressInStage) * speedScale * rand(0.92, 1.08);
+
+      const swayAmp = rand(stage.swayAmp[0], stage.swayAmp[1]);
+      const swayFreq = rand(stage.swayFreq[0], stage.swayFreq[1]);
+
+      drops.push({
+        baseX,
+        x: baseX,
+        y: -r * 2.2,
+        r,
+        speed,
+        swayAmp,
+        swayFreq,
+        swayPhase: rand(0, Math.PI * 2),
+        age: 0,
+        isBad
+      });
+    }
+
+    /**
+     * 生成接水飞溅粒子
+     */
+    function spawnSplash(x, y, isBad) {
+      const count = isBad ? 12 : 10;
+      for (let i = 0; i < count; i++) {
+        const angle = -Math.PI * 0.12 - Math.random() * Math.PI * 0.76;
+        const speed = rand(70, 210);
+        particles.push({
+          x: x + rand(-cup.w * 0.25, cup.w * 0.25),
+          y: y + rand(-4, 4),
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - rand(20, 60),
+          r: rand(3, 6.5),
+          life: 0,
+          maxLife: rand(0.32, 0.56),
+          color: isBad ? '#7c8894' : '#ffffff',
+          stroke: isBad ? '#525e6b' : '#4fc3f7'
+        });
+      }
+    }
+
+    /**
+     * 生成 +1 / -2 飘字
+     */
+    function spawnFloatText(x, y, text, isBad) {
+      floatTexts.push({
+        x,
+        y,
+        text,
+        isBad,
+        life: 0,
+        maxLife: 0.72
+      });
+    }
+
+    /**
+     * 开始/重置游戏
+     */
+    function startGame() {
+      gameState = 'playing';
+      paused = false;
+      score = 0;
+      elapsed = 0;
+      spawnTimer = 0.25;
+      currentStageIndex = -1;
+      drops = [];
+      particles = [];
+      floatTexts = [];
+      cup.x = width * 0.5;
+      cup.targetX = width * 0.5;
+      cup.scaleX = 1;
+      cup.scaleY = 1;
+      cup.waterLevel = 0.15;
+
+      updateHUD();
+      startScreen.classList.add('hidden');
+      endScreen.classList.add('hidden');
+      stageToast.classList.remove('show');
+    }
+
+    /**
+     * 结束游戏并展示结算
+     */
+    function endGame() {
+      gameState = 'ended';
+      pointerActive = false;
+
+      // 匹配评级
+      let rank = CONFIG.ranks[0];
+      for (const r of CONFIG.ranks) {
+        if (score >= r.min && score <= r.max) {
+          rank = r;
+          break;
+        }
+      }
+
+      finalScoreEl.textContent = String(score);
+      finalRankEl.textContent = rank.title;
+      finalDescEl.textContent = rank.desc;
+      endScreen.classList.remove('hidden');
+      stageToast.classList.remove('show');
+    }
+
+    /**
+     * 刷新顶部 HUD
+     */
+    function updateHUD(popScore = false) {
+      scoreVal.textContent = String(score);
+      const remain = Math.max(0, Math.ceil(CONFIG.duration - elapsed));
+      timeVal.textContent = remain + 's';
+
+      if (remain <= 5 && gameState === 'playing') {
+        timePill.classList.add('time-warning');
+      } else {
+        timePill.classList.remove('time-warning');
+      }
+
+      if (popScore) {
+        scorePill.classList.remove('pop');
+        void scorePill.offsetWidth; // 触发重绘以重播缩放动画
+        scorePill.classList.add('pop');
+        setTimeout(() => scorePill.classList.remove('pop'), 130);
+      }
+    }
+
+    /**
+     * ============================================================
+     * 主更新逻辑
+     * ============================================================
+     */
+    function update(dt, nowSec) {
+      // 更新背景气泡（首屏和游戏中都保持柔和动态）
+      for (const b of bubbles) {
+        b.y -= b.speed * dt;
+        b.x += Math.sin(nowSec * 1.2 + b.drift) * 8 * dt;
+        if (b.y < -b.r * 2) {
+          b.y = height + b.r * 2;
+          b.x = rand(12, width - 12);
+        }
+      }
+
+      // 杯身 Q 弹回弹
+      cup.scaleX += (1 - cup.scaleX) * Math.min(1, dt * 14);
+      cup.scaleY += (1 - cup.scaleY) * Math.min(1, dt * 14);
+
+      if (gameState !== 'playing') {
+        // 首屏轻轻漂浮杯子，展示主体活力
+        if (gameState === 'idle') {
+          cup.x = width * 0.5 + Math.sin(nowSec * 1.1) * (width * 0.08);
+          cup.targetX = cup.x;
+        }
+        return;
+      }
+
+      // 键盘方向键支持（方便电脑端测试）
+      const keySpeed = width * 0.95;
+      if (keys.left) cup.targetX -= keySpeed * dt;
+      if (keys.right) cup.targetX += keySpeed * dt;
+
+      // 限制杯子活动范围
+      const minX = cup.w * 0.5 + 8;
+      const maxX = width - cup.w * 0.5 - 8;
+      cup.targetX = clamp(cup.targetX, minX, maxX);
+      cup.x += (cup.targetX - cup.x) * Math.min(1, dt * 18);
+
+      // 游戏计时
+      elapsed += dt;
+      if (elapsed >= CONFIG.duration) {
+        elapsed = CONFIG.duration;
+        updateHUD();
+        endGame();
+        return;
+      }
+
+      // 阶段判定与提示
+      const { index, stage } = getCurrentStage(elapsed);
+      if (index !== currentStageIndex) {
+        currentStageIndex = index;
+        if (stage.toast) showStageToast(stage.toast);
+      }
+      const progressInStage = clamp((elapsed - stage.start) / Math.max(0.1, stage.end - stage.start), 0, 1);
+
+      // 生成水滴
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnDrop(stage, progressInStage);
+        spawnTimer = rand(stage.spawnInterval[0], stage.spawnInterval[1]);
+      }
+
+      // 更新水滴并检测杯口接水
+      const catchY = cup.y - cup.h * 0.42;
+      const catchHalfW = cup.w * 0.54;
+
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i];
+        d.age += dt;
+        d.y += d.speed * dt;
+        if (d.swayAmp > 0) {
+          d.x = d.baseX + Math.sin(d.age * d.swayFreq + d.swayPhase) * d.swayAmp;
+          d.x = clamp(d.x, d.r + 8, width - d.r - 8);
+        }
+
+        // 碰撞检测（杯口区域）
+        if (
+          d.y + d.r >= catchY &&
+          d.y - d.r <= cup.y + cup.h * 0.16 &&
+          Math.abs(d.x - cup.x) <= catchHalfW
+        ) {
+          if (d.isBad) {
+            score = Math.max(0, score + CONFIG.scoreBad);
+            cup.scaleX = 1.16;
+            cup.scaleY = 0.84;
+            spawnSplash(d.x, catchY, true);
+            spawnFloatText(d.x, catchY - 12, `${CONFIG.scoreBad}`, true);
+            Sound.playBad();
+          } else {
+            score += CONFIG.scoreNormal;
+            cup.scaleX = 1.14;
+            cup.scaleY = 0.86;
+            cup.waterLevel = Math.min(0.88, 0.15 + (score / 75) * 0.73);
+            spawnSplash(d.x, catchY, false);
+            spawnFloatText(d.x, catchY - 12, `+${CONFIG.scoreNormal}`, false);
+            Sound.playCatch();
+          }
+          updateHUD(true);
+          drops.splice(i, 1);
+          continue;
+        }
+
+        // 掉出屏幕底部移除
+        if (d.y - d.r > height + 30) {
+          drops.splice(i, 1);
+        }
+      }
+
+      // 更新粒子
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life += dt;
+        p.vy += 420 * dt; // 轻微重力
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.life >= p.maxLife) {
+          particles.splice(i, 1);
+        }
+      }
+
+      // 更新飘字
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const ft = floatTexts[i];
+        ft.life += dt;
+        ft.y -= 58 * dt;
+        if (ft.life >= ft.maxLife) {
+          floatTexts.splice(i, 1);
+        }
+      }
+
+      updateHUD(false);
+    }
+
+    /**
+     * ============================================================
+     * 绘制逻辑
+     * ============================================================
+     */
+    function drawBackground(nowSec) {
+      // 清爽蓝色水感渐变
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#d9f4ff');
+      grad.addColorStop(0.5, '#8bd8ff');
+      grad.addColorStop(1, '#3daee8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      // 柔和气泡
+      for (const b of bubbles) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${b.alpha})`;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.25, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.85, b.alpha + 0.35)})`;
+        ctx.fill();
+      }
+
+      // 底部柔和波浪台面
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let x = 0; x <= width; x += 12) {
+        const y = height - 48 + Math.sin(x * 0.025 + nowSec * 1.8) * 5;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(13, 121, 189, 0.22)';
+      ctx.fill();
+    }
+
+    function drawDrop(d) {
+      ctx.save();
+      ctx.translate(d.x, d.y);
+
+      const r = d.r;
+      // 水滴轮廓（圆润卡通水滴）
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.45);
+      ctx.bezierCurveTo(r * 1.15, -r * 0.2, r * 1.1, r * 0.95, 0, r * 1.05);
+      ctx.bezierCurveTo(-r * 1.1, r * 0.95, -r * 1.15, -r * 0.2, 0, -r * 1.45);
+      ctx.closePath();
+
+      if (d.isBad) {
+        const g = ctx.createRadialGradient(-r * 0.25, r * 0.1, r * 0.15, 0, r * 0.1, r * 1.3);
+        g.addColorStop(0, '#cfd8dc');
+        g.addColorStop(0.55, '#78909c');
+        g.addColorStop(1, '#455a64');
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#37474f';
+        ctx.stroke();
+
+        // 干扰水滴小叉号提示，一眼区分
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-4, 2);
+        ctx.lineTo(4, 10);
+        ctx.moveTo(4, 2);
+        ctx.lineTo(-4, 10);
+        ctx.stroke();
+      } else {
+        const g = ctx.createRadialGradient(-r * 0.25, r * 0.1, r * 0.15, 0, r * 0.1, r * 1.3);
+        g.addColorStop(0, '#e1f5fe');
+        g.addColorStop(0.45, '#29b6f6');
+        g.addColorStop(1, '#0277bd');
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        // 高光
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.34, r * 0.18, r * 0.2, r * 0.36, -0.35, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawCup(nowSec) {
+      ctx.save();
+      ctx.translate(cup.x, cup.y);
+      ctx.scale(cup.scaleX, cup.scaleY);
+
+      const hw = cup.w * 0.5;
+      const bw = hw * 0.76; // 杯底略窄
+      const hh = cup.h * 0.5;
+
+      // 投影
+      ctx.beginPath();
+      ctx.ellipse(0, hh + 6, bw * 0.95, 7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(5, 68, 115, 0.22)';
+      ctx.fill();
+
+      // 杯内水体（随接水数量上涨）
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(-hw + 3, -hh + 2);
+      ctx.lineTo(hw - 3, -hh + 2);
+      ctx.lineTo(bw - 2, hh - 4);
+      ctx.quadraticCurveTo(0, hh + 3, -bw + 2, hh - 4);
+      ctx.closePath();
+      ctx.clip();
+
+      const waterTop = hh - cup.h * cup.waterLevel;
+      ctx.beginPath();
+      ctx.moveTo(-hw, hh + 10);
+      for (let x = -hw; x <= hw; x += 6) {
+        const wy = waterTop + Math.sin(x * 0.12 + nowSec * 5) * 2.5;
+        ctx.lineTo(x, wy);
+      }
+      ctx.lineTo(hw, hh + 10);
+      ctx.closePath();
+      const wg = ctx.createLinearGradient(0, waterTop, 0, hh);
+      wg.addColorStop(0, '#4fc3f7');
+      wg.addColorStop(1, '#0288d1');
+      ctx.fillStyle = wg;
+      ctx.fill();
+      ctx.restore();
+
+      // 透明玻璃杯主体
+      ctx.beginPath();
+      ctx.moveTo(-hw, -hh);
+      ctx.lineTo(hw, -hh);
+      ctx.lineTo(bw, hh - 3);
+      ctx.quadraticCurveTo(0, hh + 6, -bw, hh - 3);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      // 玻璃反光条
+      ctx.beginPath();
+      ctx.moveTo(-hw + 10, -hh + 8);
+      ctx.lineTo(-bw + 10, hh - 10);
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.stroke();
+
+      // 圆润杯口椭圆
+      ctx.beginPath();
+      ctx.ellipse(0, -hh, hw, 6.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      for (const p of particles) {
+        const alpha = 1 - p.life / p.maxLife;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = p.stroke;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawFloatTexts() {
+      for (const ft of floatTexts) {
+        const alpha = 1 - ft.life / ft.maxLife;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.font = '900 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.isBad ? '#546e7a' : '#0288d1';
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+    }
+
+    function render(nowSec) {
+      drawBackground(nowSec);
+
+      // 首屏也画两颗装饰小水滴增加生动感
+      if (gameState === 'idle') {
+        drawDrop({
+          x: width * 0.28,
+          y: height * 0.34 + Math.sin(nowSec * 2.1) * 10,
+          r: 13,
+          isBad: false
+        });
+        drawDrop({
+          x: width * 0.72,
+          y: height * 0.44 + Math.cos(nowSec * 1.9) * 12,
+          r: 15,
+          isBad: false
+        });
+      }
+
+      for (const d of drops) {
+        drawDrop(d);
+      }
+
+      drawCup(nowSec);
+      drawParticles();
+      drawFloatTexts();
+    }
+
+    /**
+     * 主循环
+     */
+    function loop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const rawDt = (timestamp - lastTime) / 1000;
+      lastTime = timestamp;
+
+      // 防止切后台返回时 dt 过大导致瞬移或卡死
+      const dt = paused ? 0 : Math.min(rawDt, 0.05);
+      const nowSec = timestamp / 1000;
+
+      update(dt, nowSec);
+      render(nowSec);
+
+      requestAnimationFrame(loop);
+    }
+
+    /**
+     * ============================================================
+     * 输入事件：支持按住拖动 + 点击左/右半侧移动 + 键盘左右键
+     * ============================================================
+     */
+    function getLocalX(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      return clientX - rect.left;
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (gameState !== 'playing') return;
+      Sound.init();
+      pointerActive = true;
+      pointerId = e.pointerId;
+      pointerDownX = getLocalX(e.clientX);
+      pointerDragged = false;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pointerActive || e.pointerId !== pointerId || gameState !== 'playing') return;
+      const x = getLocalX(e.clientX);
+      if (Math.abs(x - pointerDownX) > 6) {
+        pointerDragged = true;
+      }
+      cup.targetX = x;
+    });
+
+    function endPointer(e) {
+      if (!pointerActive || (e.pointerId !== undefined && e.pointerId !== pointerId)) return;
+      // 如果没有明显拖动，则视为点击左/右半侧移动杯子
+      if (!pointerDragged && gameState === 'playing') {
+        const x = getLocalX(e.clientX);
+        const step = width * CONFIG.tapMoveStepRatio;
+        if (x < width * 0.5) {
+          cup.targetX -= step;
+        } else {
+          cup.targetX += step;
+        }
+      }
+      pointerActive = false;
+      pointerId = null;
+    }
+
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+
+    // 键盘左右方向键（桌面端调试）
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+    });
+
+    // 切换后台自动暂停计时与动画，返回平滑恢复
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        paused = true;
+        pointerActive = false;
+        keys.left = false;
+        keys.right = false;
+      } else {
+        paused = false;
+        lastTime = performance.now();
+      }
+    });
+
+    // 按钮绑定
+    startBtn.addEventListener('click', () => {
+      Sound.init();
+      startGame();
+    });
+    restartBtn.addEventListener('click', () => {
+      Sound.init();
+      startGame();
+    });
+
+    window.addEventListener('resize', resize);
+
+    // 启动初始化
+    resize();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
